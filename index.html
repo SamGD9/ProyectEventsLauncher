@@ -307,7 +307,7 @@
             type="text"
             inputmode="numeric"
             maxlength="9"
-            placeholder="1234-5678"
+            placeholder="4819-2053"
             autocomplete="off"
           />
         </div>
@@ -338,26 +338,13 @@
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-      setDoc,
-      deleteDoc
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-    const firebaseConfig = {
-      apiKey: "TU_API_KEY",
-      authDomain: "TU_PROYECTO.firebaseapp.com",
-      projectId: "TU_PROYECTO",
-      storageBucket: "TU_PROYECTO.appspot.com",
-      messagingSenderId: "TU_SENDER_ID",
-      appId: "TU_APP_ID"
-    };
+    // Pega aquí tus 2 datos de Supabase (Project Settings -> API)
+    const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
+    const SUPABASE_ANON_KEY = "TU_ANON_PUBLIC_KEY";
 
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const CODE_REGEX = /^\d{4}-\d{4}$/;
     const DEVELOPER_CODE = "7268-7268";
@@ -399,10 +386,6 @@
 
     codeInput.addEventListener("input", () => formatCodeMask(codeInput));
     adminCode.addEventListener("input", () => formatCodeMask(adminCode));
-
-    function hasInternet() {
-      return navigator.onLine;
-    }
 
     function setStatus(el, text, type = "") {
       el.textContent = text;
@@ -458,23 +441,10 @@
       imgEl.src = url;
     }
 
-    async function isDeveloperCode(code) {
-      if (code === DEVELOPER_CODE) {
-        return true;
-      }
-      try {
-        const adminSnap = await getDoc(doc(db, "configuracion", "admin"));
-        const remoteCode = adminSnap.exists() ? (adminSnap.data().codigo_maestro || "").trim() : "";
-        return Boolean(remoteCode && code === remoteCode);
-      } catch {
-        return false;
-      }
-    }
-
     searchBtn.addEventListener("click", async () => {
       hideEventCard();
 
-      if (!hasInternet()) {
+      if (!navigator.onLine) {
         setStatus(statusMsg, "Necesitas conexión a Internet para usar los códigos.", "error");
         return;
       }
@@ -485,177 +455,30 @@
         return;
       }
 
+      if (code === DEVELOPER_CODE) {
+        codeInput.value = "";
+        setStatus(statusMsg, "", "");
+        launcherView.classList.add("hidden");
+        adminView.classList.remove("hidden");
+        setStatus(adminMsg, "", "");
+        return;
+      }
+
       searchBtn.disabled = true;
       setStatus(statusMsg, "Validando código...", "");
 
       try {
-        if (await isDeveloperCode(code)) {
-          codeInput.value = "";
-          setStatus(statusMsg, "", "");
-          launcherView.classList.add("hidden");
-          adminView.classList.remove("hidden");
-          setStatus(adminMsg, "", "");
-          searchBtn.disabled = false;
-          return;
-        }
+        const { data, error } = await supabase
+          .from("eventos")
+          .select("*")
+          .eq("codigo", code)
+          .maybeSingle();
 
-        const eventSnap = await getDoc(doc(db, "eventos", code));
-        if (eventSnap.exists()) {
-          const data = eventSnap.data();
+        if (error) throw error;
+
+        if (data) {
           const serverSlug = sanitizeServerName(data.servidor || "");
-
           if (!serverSlug) {
             setStatus(statusMsg, "Este evento no tiene un servidor válido configurado.", "error");
             searchBtn.disabled = false;
             return;
-          }
-
-          eventCodeTag.textContent = `CÓDIGO: ${code}`;
-          eventTitle.textContent = data.titulo || "Evento sin título";
-          eventDesc.textContent = data.descripcion || "";
-          joinLink.href = `https://add.aternos.org/${encodeURIComponent(serverSlug)}`;
-
-          applyMediaImage(eventBanner, data.bannerUrl);
-          applyMediaImage(eventImage, data.imagenUrl);
-
-          eventCard.classList.remove("hidden");
-          setStatus(statusMsg, "", "");
-        } else {
-          setStatus(statusMsg, "Código no encontrado o evento finalizado.", "error");
-        }
-      } catch (err) {
-        console.error(err);
-        setStatus(statusMsg, "Error de conexión al consultar Firebase.", "error");
-      } finally {
-        searchBtn.disabled = false;
-      }
-    });
-
-    loadBtn.addEventListener("click", async () => {
-      if (!hasInternet()) {
-        setStatus(adminMsg, "Sin conexión a Internet.", "error");
-        return;
-      }
-
-      const code = adminCode.value.trim();
-      if (!CODE_REGEX.test(code)) {
-        setStatus(adminMsg, "El código debe tener el formato ####-####.", "error");
-        return;
-      }
-
-      loadBtn.disabled = true;
-      setStatus(adminMsg, "Cargando evento...", "");
-
-      try {
-        const snap = await getDoc(doc(db, "eventos", code));
-        if (snap.exists()) {
-          const data = snap.data();
-          adminTitle.value = data.titulo || "";
-          adminDesc.value = data.descripcion || "";
-          adminServer.value = data.servidor || "";
-          adminBanner.value = data.bannerUrl || "";
-          adminImage.value = data.imagenUrl || "";
-          setStatus(adminMsg, `Evento ${code} cargado para editar.`, "ok");
-        } else {
-          setStatus(adminMsg, "Ese código no existe.", "error");
-        }
-      } catch (err) {
-        console.error(err);
-        setStatus(adminMsg, "Error al cargar el evento.", "error");
-      } finally {
-        loadBtn.disabled = false;
-      }
-    });
-
-    saveBtn.addEventListener("click", async () => {
-      if (!hasInternet()) {
-        setStatus(adminMsg, "Sin conexión a Internet.", "error");
-        return;
-      }
-
-      const code = adminCode.value.trim();
-      const title = adminTitle.value.trim();
-      const description = adminDesc.value.trim();
-      const server = sanitizeServerName(adminServer.value);
-      const bannerUrl = adminBanner.value.trim();
-      const imagenUrl = adminImage.value.trim();
-
-      if (!CODE_REGEX.test(code)) {
-        setStatus(adminMsg, "El código debe cumplir el formato ####-####.", "error");
-        return;
-      }
-
-      if (!title || !server) {
-        setStatus(adminMsg, "Completa el nombre del evento y el servidor.", "error");
-        return;
-      }
-
-      if (bannerUrl && !isSafeHttpUrl(bannerUrl)) {
-        setStatus(adminMsg, "La URL del banner debe comenzar con http:// o https://.", "error");
-        return;
-      }
-
-      if (imagenUrl && !isSafeHttpUrl(imagenUrl)) {
-        setStatus(adminMsg, "La URL de la imagen debe comenzar con http:// o https://.", "error");
-        return;
-      }
-
-      saveBtn.disabled = true;
-      setStatus(adminMsg, "Guardando evento...", "");
-
-      try {
-        await setDoc(doc(db, "eventos", code), {
-          titulo: title,
-          descripcion: description,
-          servidor: server,
-          bannerUrl,
-          imagenUrl
-        });
-        clearAdminFields();
-        setStatus(adminMsg, `Evento ${code} guardado correctamente.`, "ok");
-      } catch (err) {
-        console.error(err);
-        setStatus(adminMsg, "Error al guardar el evento.", "error");
-      } finally {
-        saveBtn.disabled = false;
-      }
-    });
-
-    deleteBtn.addEventListener("click", async () => {
-      if (!hasInternet()) {
-        setStatus(adminMsg, "Sin conexión a Internet.", "error");
-        return;
-      }
-
-      const code = adminCode.value.trim();
-      if (!CODE_REGEX.test(code)) {
-        setStatus(adminMsg, "Ingresa un código ####-#### válido para eliminar.", "error");
-        return;
-      }
-
-      deleteBtn.disabled = true;
-      setStatus(adminMsg, "Eliminando evento...", "");
-
-      try {
-        await deleteDoc(doc(db, "eventos", code));
-        clearAdminFields();
-        setStatus(adminMsg, `Evento ${code} eliminado.`, "ok");
-      } catch (err) {
-        console.error(err);
-        setStatus(adminMsg, "Error al eliminar el evento.", "error");
-      } finally {
-        deleteBtn.disabled = false;
-      }
-    });
-
-    backBtn.addEventListener("click", () => {
-      adminView.classList.add("hidden");
-      launcherView.classList.remove("hidden");
-      hideEventCard();
-      clearAdminFields();
-      setStatus(adminMsg, "", "");
-    });
-  </script>
-</body>
-        </html>
-        
