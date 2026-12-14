@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Proyect Events Launcher</title>
+  <title>Sam's Server Launcher</title>
   <style>
     :root {
       --bg: #0d0d0d;
@@ -293,10 +293,9 @@
         maxlength="9"
         placeholder="0000-0000"
         autocomplete="off"
-        oninput="maskCode(this)"
       />
 
-      <button id="searchBtn" type="button" class="btn-cyan" onclick="buscarCodigo()">VALIDAR Y BUSCAR</button>
+      <button id="searchBtn" type="button" class="btn-cyan">VALIDAR Y BUSCAR</button>
       <div id="statusMsg" class="status"></div>
 
       <div id="eventCard" class="event-card hidden">
@@ -326,10 +325,9 @@
             maxlength="9"
             placeholder="4819-2053"
             autocomplete="off"
-            oninput="maskCode(this)"
           />
         </div>
-        <button type="button" class="btn-secondary" onclick="cargarEvento()">CARGAR</button>
+        <button id="loadBtn" type="button" class="btn-secondary">CARGAR</button>
       </div>
 
       <label for="adminTitle">Nombre del evento</label>
@@ -347,145 +345,254 @@
       <label for="adminImage">URL del Icono del Evento (opcional)</label>
       <input id="adminImage" type="url" placeholder="https://.../icono.png" />
 
-      <button type="button" class="btn-cyan" onclick="guardarEvento()">GUARDAR / PUBLICAR</button>
-      <button type="button" class="btn-danger" onclick="eliminarEvento()">ELIMINAR EVENTO</button>
+      <button id="saveBtn" type="button" class="btn-cyan">GUARDAR / PUBLICAR</button>
+      <button id="deleteBtn" type="button" class="btn-danger">ELIMINAR EVENTO</button>
       <div id="adminMsg" class="status"></div>
 
-      <button type="button" class="btn-link" onclick="volverLauncher()">Volver al Launcher</button>
+      <button id="backBtn" type="button" class="btn-link">Volver al Launcher</button>
     </div>
 
-    <div class="version-tag">v5-directo</div>
+    <div id="verTag" class="version-tag">v6-blindado (cargando...)</div>
   </div>
 
   <script>
-    const BIN_ID = "6b2017a975de94618d5a6904";
-    const MASTER_KEY = "$2a$10$FRjwqFMOuXRS7a.mdZuf5.PR19xZk7.iu.KtVN9yR7NfMsspbZrse";
-    const ADMIN_CODE = "7268-7268";
-    const CODE_RE = /^\d{4}-\d{4}$/;
+    (function () {
+      var BIN_ID = "6b2017a975de94618d5a6904";
+      var MASTER_KEY = "$2a$10$FRjwqFMOuXRS7a.mdZuf5.PR19xZk7.iu.KtVN9yR7NfMsspbZrse";
+      var ADMIN_CODE = "7268-7268";
+      var CODE_RE = /^\d{4}-\d{4}$/;
 
-    window.addEventListener("error", function (e) {
-      const st = document.getElementById("statusMsg");
-      if (st) {
-        st.textContent = "Error JS: " + (e.message || "desconocido");
-        st.className = "status error";
+      var verTag = document.getElementById("verTag");
+      if (verTag) verTag.textContent = "v6-blindado (JS activo)";
+
+      function maskCode(el) {
+        var d = el.value.replace(/\D/g, "").slice(0, 8);
+        el.value = d.length > 4 ? d.slice(0, 4) + "-" + d.slice(4) : d;
       }
-    });
 
-    function maskCode(el) {
-      const d = el.value.replace(/\D/g, "").slice(0, 8);
-      el.value = d.length > 4 ? d.slice(0, 4) + "-" + d.slice(4) : d;
-    }
-
-    function setMsg(id, txt, kind) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.textContent = txt || "";
-      el.className = "status" + (kind ? " " + kind : "");
-    }
-
-    function cleanServer(raw) {
-      return (raw || "")
-        .trim()
-        .replace(/^https?:\/\/add\.aternos\.org\//i, "")
-        .replace(/\.aternos\.me$/i, "")
-        .replace(/\//g, "");
-    }
-
-    function validUrl(u) {
-      try {
-        const p = new URL(u.trim());
-        return p.protocol === "https:" || p.protocol === "http:";
-      } catch (_) {
-        return false;
+      function setMsg(id, txt, kind) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = txt || "";
+        el.className = "status" + (kind ? " " + kind : "");
       }
-    }
 
-    function setBanner(raw) {
-      const img = document.getElementById("eventBanner");
-      const u = (raw || "").trim();
-      if (!u || !validUrl(u)) {
-        img.classList.add("hidden");
-        img.removeAttribute("src");
-        return;
+      function cleanServer(raw) {
+        return (raw || "")
+          .trim()
+          .replace(/^https?:\/\/add\.aternos\.org\//i, "")
+          .replace(/\.aternos\.me$/i, "")
+          .replace(/\//g, "");
       }
-      img.onload = function () { img.classList.remove("hidden"); };
-      img.onerror = function () { img.classList.add("hidden"); };
-      img.src = u;
-    }
 
-    function setIcon(raw) {
-      const img = document.getElementById("eventImage");
-      const u = (raw || "").trim();
-      const firstSrc = u && validUrl(u) ? u : "logo.png";
-      img.onload = function () { img.classList.remove("hidden"); };
-      img.onerror = function () {
-        if (img.dataset.fb !== "1" && firstSrc !== "logo.png") {
-          img.dataset.fb = "1";
-          img.src = "logo.png";
-        } else {
+      function validUrl(u) {
+        try {
+          var p = new URL(u.trim());
+          return p.protocol === "https:" || p.protocol === "http:";
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function setBanner(raw) {
+        var img = document.getElementById("eventBanner");
+        var u = (raw || "").trim();
+        if (!u || !validUrl(u)) {
           img.classList.add("hidden");
-        }
-      };
-      delete img.dataset.fb;
-      img.src = firstSrc;
-    }
-
-    async function fetchEventos() {
-      const res = await fetch("https://api.jsonbin.io/v3/b/" + BIN_ID + "/latest", {
-        method: "GET",
-        headers: {
-          "X-Master-Key": MASTER_KEY,
-          "X-Bin-Meta": "false"
-        }
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      const rec = data && data.record ? data.record : data;
-      return rec && rec.eventos && typeof rec.eventos === "object" ? rec.eventos : (rec || {});
-    }
-
-    async function saveEventos(map) {
-      const res = await fetch("https://api.jsonbin.io/v3/b/" + BIN_ID, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Master-Key": MASTER_KEY
-        },
-        body: JSON.stringify({ eventos: map })
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-    }
-
-    async function buscarCodigo() {
-      const code = document.getElementById("codeInput").value.trim();
-      document.getElementById("eventCard").classList.add("hidden");
-      setMsg("statusMsg", "", "");
-
-      if (!CODE_RE.test(code)) {
-        setMsg("statusMsg", "Ingresa un código con formato ####-####.", "error");
-        return;
-      }
-
-      if (code === ADMIN_CODE) {
-        document.getElementById("codeInput").value = "";
-        document.getElementById("launcherView").classList.add("hidden");
-        document.getElementById("adminView").classList.remove("hidden");
-        setMsg("adminMsg", "", "");
-        return;
-      }
-
-      setMsg("statusMsg", "Buscando evento...", "");
-      try {
-        const map = await fetchEventos();
-        const ev = map[code];
-        if (!ev) {
-          setMsg("statusMsg", "Código no encontrado o evento finalizado.", "error");
+          img.removeAttribute("src");
           return;
         }
-        const srv = cleanServer(ev.servidor);
-        if (!srv) {
-          setMsg("statusMsg", "Servidor no configurado en este evento.", "error");
+        img.onload = function () { img.classList.remove("hidden"); };
+        img.onerror = function () { img.classList.add("hidden"); };
+        img.src = u;
+      }
+
+      function setIcon(raw) {
+        var img = document.getElementById("eventImage");
+        var u = (raw || "").trim();
+        var firstSrc = u && validUrl(u) ? u : "logo.png";
+        img.onload = function () { img.classList.remove("hidden"); };
+        img.onerror = function () {
+          if (img.getAttribute("data-fb") !== "1" && firstSrc !== "logo.png") {
+            img.setAttribute("data-fb", "1");
+            img.src = "logo.png";
+          } else {
+            img.classList.add("hidden");
+          }
+        };
+        img.removeAttribute("data-fb");
+        img.src = firstSrc;
+      }
+
+      function fetchEventos() {
+        return fetch("https://api.jsonbin.io/v3/b/" + BIN_ID + "/latest", {
+          method: "GET",
+          headers: {
+            "X-Master-Key": MASTER_KEY,
+            "X-Bin-Meta": "false"
+          }
+        }).then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        }).then(function (data) {
+          var rec = data && data.record ? data.record : data;
+          return rec && rec.eventos && typeof rec.eventos === "object" ? rec.eventos : (rec || {});
+        });
+      }
+
+      function saveEventos(map) {
+        return fetch("https://api.jsonbin.io/v3/b/" + BIN_ID, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Master-Key": MASTER_KEY
+          },
+          body: JSON.stringify({ eventos: map })
+        }).then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+        });
+      }
+
+      var codeInput = document.getElementById("codeInput");
+      var adminCode = document.getElementById("adminCode");
+      codeInput.addEventListener("input", function () { maskCode(codeInput); });
+      adminCode.addEventListener("input", function () { maskCode(adminCode); });
+
+      document.getElementById("searchBtn").addEventListener("click", function () {
+        var code = codeInput.value.trim();
+        document.getElementById("eventCard").classList.add("hidden");
+        setMsg("statusMsg", "", "");
+
+        if (!CODE_RE.test(code)) {
+          setMsg("statusMsg", "Ingresa un código con formato ####-####.", "error");
           return;
         }
 
-        document.getElementById("eventCodeTag
+        if (code === ADMIN_CODE) {
+          codeInput.value = "";
+          document.getElementById("launcherView").classList.add("hidden");
+          document.getElementById("adminView").classList.remove("hidden");
+          setMsg("adminMsg", "", "");
+          return;
+        }
+
+        setMsg("statusMsg", "Buscando evento...", "");
+        fetchEventos().then(function (map) {
+          var ev = map[code];
+          if (!ev) {
+            setMsg("statusMsg", "Código no encontrado o evento finalizado.", "error");
+            return;
+          }
+          var srv = cleanServer(ev.servidor);
+          if (!srv) {
+            setMsg("statusMsg", "Servidor no configurado en este evento.", "error");
+            return;
+          }
+          document.getElementById("eventCodeTag").textContent = "CÓDIGO: " + code;
+          document.getElementById("eventTitle").textContent = ev.titulo || "Evento sin título";
+          document.getElementById("eventDesc").textContent = ev.descripcion || "";
+          document.getElementById("joinLink").href = "https://add.aternos.org/" + encodeURIComponent(srv);
+
+          setBanner(ev.bannerUrl);
+          setIcon(ev.imagenUrl);
+
+          document.getElementById("eventCard").classList.remove("hidden");
+          setMsg("statusMsg", "", "");
+        }).catch(function (err) {
+          setMsg("statusMsg", "Error al conectar: " + err.message, "error");
+        });
+      });
+
+      document.getElementById("loadBtn").addEventListener("click", function () {
+        var code = adminCode.value.trim();
+        if (!CODE_RE.test(code)) {
+          setMsg("adminMsg", "Formato inválido (####-####).", "error");
+          return;
+        }
+        setMsg("adminMsg", "Cargando...", "");
+        fetchEventos().then(function (map) {
+          var ev = map[code];
+          if (!ev) {
+            setMsg("adminMsg", "Ese código no existe.", "error");
+            return;
+          }
+          document.getElementById("adminTitle").value = ev.titulo || "";
+          document.getElementById("adminDesc").value = ev.descripcion || "";
+          document.getElementById("adminServer").value = ev.servidor || "";
+          document.getElementById("adminBanner").value = ev.bannerUrl || "";
+          document.getElementById("adminImage").value = ev.imagenUrl || "";
+          setMsg("adminMsg", "Evento " + code + " cargado.", "ok");
+        }).catch(function (err) {
+          setMsg("adminMsg", "Error al cargar: " + err.message, "error");
+        });
+      });
+
+      document.getElementById("saveBtn").addEventListener("click", function () {
+        var code = adminCode.value.trim();
+        var titulo = document.getElementById("adminTitle").value.trim();
+        var descripcion = document.getElementById("adminDesc").value.trim();
+        var servidor = cleanServer(document.getElementById("adminServer").value);
+        var bannerUrl = document.getElementById("adminBanner").value.trim();
+        var imagenUrl = document.getElementById("adminImage").value.trim();
+
+        if (!CODE_RE.test(code)) {
+          setMsg("adminMsg", "Código inválido (####-####).", "error");
+          return;
+        }
+        if (!titulo || !servidor) {
+          setMsg("adminMsg", "Falta nombre del evento o servidor.", "error");
+          return;
+        }
+        if (bannerUrl && !validUrl(bannerUrl)) {
+          setMsg("adminMsg", "URL de banner no válida.", "error");
+          return;
+        }
+        if (imagenUrl && !validUrl(imagenUrl)) {
+          setMsg("adminMsg", "URL de icono no válida.", "error");
+          return;
+        }
+
+        setMsg("adminMsg", "Guardando...", "");
+        fetchEventos().then(function (map) {
+          map[code] = {
+            titulo: titulo,
+            descripcion: descripcion,
+            servidor: servidor,
+            bannerUrl: bannerUrl,
+            imagenUrl: imagenUrl
+          };
+          return saveEventos(map);
+        }).then(function () {
+          setMsg("adminMsg", "Evento " + code + " guardado.", "ok");
+        }).catch(function (err) {
+          setMsg("adminMsg", "Error al guardar: " + err.message, "error");
+        });
+      });
+
+      document.getElementById("deleteBtn").addEventListener("click", function () {
+        var code = adminCode.value.trim();
+        if (!CODE_RE.test(code)) {
+          setMsg("adminMsg", "Código inválido (####-####).", "error");
+          return;
+        }
+        setMsg("adminMsg", "Eliminando...", "");
+        fetchEventos().then(function (map) {
+          delete map[code];
+          return saveEventos(map);
+        }).then(function () {
+          setMsg("adminMsg", "Evento " + code + " eliminado.", "ok");
+        }).catch(function (err) {
+          setMsg("adminMsg", "Error al eliminar: " + err.message, "error");
+        });
+      });
+
+      document.getElementById("backBtn").addEventListener("click", function () {
+        document.getElementById("adminView").classList.add("hidden");
+        document.getElementById("launcherView").classList.remove("hidden");
+        document.getElementById("eventCard").classList.add("hidden");
+        setMsg("statusMsg", "", "");
+      });
+    })();
+  </script>
+</body>
+</html>
