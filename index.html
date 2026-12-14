@@ -3,9 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
   <title>Proyect Events Launcher</title>
   <style>
     :root {
@@ -130,16 +127,10 @@
       font-weight: 800;
       cursor: pointer;
       margin-top: 14px;
-      transition: opacity 0.15s ease, transform 0.1s ease;
     }
 
     button:active {
-      transform: scale(0.99);
-    }
-
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+      opacity: 0.85;
     }
 
     .btn-cyan {
@@ -276,7 +267,7 @@
       margin-top: 18px;
       text-align: center;
       font-size: 0.72rem;
-      color: #555;
+      color: #666;
     }
 
     .hidden {
@@ -292,7 +283,6 @@
       <p class="sub">Primero ingresa un código con formato <strong>####-####</strong></p>
     </div>
 
-    <!-- VISTA PRINCIPAL DEL JUGADOR -->
     <div id="launcherView">
       <label for="codeInput">Código del Evento (####-####)</label>
       <input
@@ -303,14 +293,14 @@
         maxlength="9"
         placeholder="0000-0000"
         autocomplete="off"
-        oninput="window.handleMask(this)"
+        oninput="maskCode(this)"
       />
 
-      <button id="searchBtn" type="button" class="btn-cyan" onclick="window.handleSearch()">VALIDAR Y BUSCAR</button>
+      <button id="searchBtn" type="button" class="btn-cyan" onclick="buscarCodigo()">VALIDAR Y BUSCAR</button>
       <div id="statusMsg" class="status"></div>
 
       <div id="eventCard" class="event-card hidden">
-        <div id="bannerWrap" class="banner-wrap">
+        <div class="banner-wrap">
           <img id="eventBanner" class="event-banner hidden" alt="Banner del evento" />
           <img id="eventImage" class="event-icon hidden" alt="Icono del evento" />
         </div>
@@ -323,7 +313,6 @@
       </div>
     </div>
 
-    <!-- VISTA SECRETA DEL CREADOR -->
     <div id="adminView" class="hidden">
       <div class="admin-title">PANEL DE CREADOR</div>
 
@@ -337,10 +326,10 @@
             maxlength="9"
             placeholder="4819-2053"
             autocomplete="off"
-            oninput="window.handleMask(this)"
+            oninput="maskCode(this)"
           />
         </div>
-        <button id="loadBtn" type="button" class="btn-secondary" onclick="window.handleLoad()">CARGAR</button>
+        <button type="button" class="btn-secondary" onclick="cargarEvento()">CARGAR</button>
       </div>
 
       <label for="adminTitle">Nombre del evento</label>
@@ -358,57 +347,43 @@
       <label for="adminImage">URL del Icono del Evento (opcional)</label>
       <input id="adminImage" type="url" placeholder="https://.../icono.png" />
 
-      <button id="saveBtn" type="button" class="btn-cyan" onclick="window.handleSave()">GUARDAR / PUBLICAR</button>
-      <button id="deleteBtn" type="button" class="btn-danger" onclick="window.handleDelete()">ELIMINAR EVENTO</button>
+      <button type="button" class="btn-cyan" onclick="guardarEvento()">GUARDAR / PUBLICAR</button>
+      <button type="button" class="btn-danger" onclick="eliminarEvento()">ELIMINAR EVENTO</button>
       <div id="adminMsg" class="status"></div>
 
-      <button id="backBtn" type="button" class="btn-link" onclick="window.handleBack()">Volver al Launcher</button>
+      <button type="button" class="btn-link" onclick="volverLauncher()">Volver al Launcher</button>
     </div>
 
-    <div class="version-tag">v4-icon-corner</div>
+    <div class="version-tag">v5-directo</div>
   </div>
 
   <script>
-    const JSONBIN_BIN_ID = "6b2017a975de94618d5a6904";
-    const JSONBIN_API_KEY = "$2a$10$FRjwqFMOuXRS7a.mdZuf5.PR19xZk7.iu.KtVN9yR7NfMsspbZrse";
-    const DEVELOPER_CODE = "7268-7268";
-    const CODE_REGEX = /^\d{4}-\d{4}$/;
+    const BIN_ID = "6b2017a975de94618d5a6904";
+    const MASTER_KEY = "$2a$10$FRjwqFMOuXRS7a.mdZuf5.PR19xZk7.iu.KtVN9yR7NfMsspbZrse";
+    const ADMIN_CODE = "7268-7268";
+    const CODE_RE = /^\d{4}-\d{4}$/;
 
-    window.handleMask = function (inputEl) {
-      const digits = inputEl.value.replace(/\D/g, "").slice(0, 8);
-      if (digits.length > 4) {
-        inputEl.value = digits.slice(0, 4) + "-" + digits.slice(4);
-      } else {
-        inputEl.value = digits;
+    window.addEventListener("error", function (e) {
+      const st = document.getElementById("statusMsg");
+      if (st) {
+        st.textContent = "Error JS: " + (e.message || "desconocido");
+        st.className = "status error";
       }
-    };
+    });
 
-    function setStatus(el, text, type) {
-      el.textContent = text || "";
-      el.className = "status" + (type ? " " + type : "");
+    function maskCode(el) {
+      const d = el.value.replace(/\D/g, "").slice(0, 8);
+      el.value = d.length > 4 ? d.slice(0, 4) + "-" + d.slice(4) : d;
     }
 
-    function hideEventCard() {
-      const eventCard = document.getElementById("eventCard");
-      const eventBanner = document.getElementById("eventBanner");
-      const eventImage = document.getElementById("eventImage");
-      eventCard.classList.add("hidden");
-      eventBanner.classList.add("hidden");
-      eventBanner.removeAttribute("src");
-      eventImage.classList.add("hidden");
-      eventImage.removeAttribute("src");
+    function setMsg(id, txt, kind) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = txt || "";
+      el.className = "status" + (kind ? " " + kind : "");
     }
 
-    function clearAdminFields() {
-      document.getElementById("adminCode").value = "";
-      document.getElementById("adminTitle").value = "";
-      document.getElementById("adminDesc").value = "";
-      document.getElementById("adminServer").value = "";
-      document.getElementById("adminBanner").value = "";
-      document.getElementById("adminImage").value = "";
-    }
-
-    function sanitizeServerName(raw) {
+    function cleanServer(raw) {
       return (raw || "")
         .trim()
         .replace(/^https?:\/\/add\.aternos\.org\//i, "")
@@ -416,78 +391,101 @@
         .replace(/\//g, "");
     }
 
-    function isSafeHttpUrl(url) {
+    function validUrl(u) {
       try {
-        const parsed = new URL(url.trim());
-        return parsed.protocol === "https:" || parsed.protocol === "http:";
-      } catch (e) {
+        const p = new URL(u.trim());
+        return p.protocol === "https:" || p.protocol === "http:";
+      } catch (_) {
         return false;
       }
     }
 
-    function applyBannerImage(imgEl, rawUrl) {
-      const url = (rawUrl || "").trim();
-      if (!url || !isSafeHttpUrl(url)) {
-        imgEl.classList.add("hidden");
-        imgEl.removeAttribute("src");
+    function setBanner(raw) {
+      const img = document.getElementById("eventBanner");
+      const u = (raw || "").trim();
+      if (!u || !validUrl(u)) {
+        img.classList.add("hidden");
+        img.removeAttribute("src");
         return;
       }
-      imgEl.onload = function () {
-        imgEl.classList.remove("hidden");
-      };
-      imgEl.onerror = function () {
-        imgEl.classList.add("hidden");
-        imgEl.removeAttribute("src");
-      };
-      imgEl.src = url;
+      img.onload = function () { img.classList.remove("hidden"); };
+      img.onerror = function () { img.classList.add("hidden"); };
+      img.src = u;
     }
 
-    function applyIconImage(imgEl, rawUrl) {
-      const url = (rawUrl || "").trim();
-      const targetUrl = url && isSafeHttpUrl(url) ? url : "logo.png";
-
-      imgEl.onload = function () {
-        imgEl.classList.remove("hidden");
-      };
-      imgEl.onerror = function () {
-        if (imgEl.getAttribute("data-fallback-tried") !== "1" && targetUrl !== "logo.png") {
-          imgEl.setAttribute("data-fallback-tried", "1");
-          imgEl.src = "logo.png";
+    function setIcon(raw) {
+      const img = document.getElementById("eventImage");
+      const u = (raw || "").trim();
+      const firstSrc = u && validUrl(u) ? u : "logo.png";
+      img.onload = function () { img.classList.remove("hidden"); };
+      img.onerror = function () {
+        if (img.dataset.fb !== "1" && firstSrc !== "logo.png") {
+          img.dataset.fb = "1";
+          img.src = "logo.png";
         } else {
-          imgEl.classList.add("hidden");
-          imgEl.removeAttribute("src");
+          img.classList.add("hidden");
         }
       };
-      imgEl.removeAttribute("data-fallback-tried");
-      imgEl.src = targetUrl;
+      delete img.dataset.fb;
+      img.src = firstSrc;
     }
 
-    async function readAllEvents() {
-      const url = "https://api.jsonbin.io/v3/b/" + encodeURIComponent(JSONBIN_BIN_ID.trim()) + "/latest";
-      const res = await fetch(url, {
+    async function fetchEventos() {
+      const res = await fetch("https://api.jsonbin.io/v3/b/" + BIN_ID + "/latest", {
         method: "GET",
         headers: {
-          "X-Master-Key": JSONBIN_API_KEY.trim(),
+          "X-Master-Key": MASTER_KEY,
           "X-Bin-Meta": "false"
         }
       });
-      if (!res.ok) {
-        throw new Error("HTTP " + res.status);
-      }
-      const json = await res.json();
-      const record = json && json.record ? json.record : json;
-      if (!record || typeof record !== "object") {
-        return {};
-      }
-      if (record.eventos && typeof record.eventos === "object") {
-        return record.eventos;
-      }
-      return record;
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const rec = data && data.record ? data.record : data;
+      return rec && rec.eventos && typeof rec.eventos === "object" ? rec.eventos : (rec || {});
     }
 
-    async function writeAllEvents(eventsMap) {
-      const url = "https://api.jsonbin.io/v3/b/" + encodeURIComponent(JSONBIN_BIN_ID.trim());
-      const res = await fetch(url, {
+    async function saveEventos(map) {
+      const res = await fetch("https://api.jsonbin.io/v3/b/" + BIN_ID, {
         method: "PUT",
         headers: {
-          "
+          "Content-Type": "application/json",
+          "X-Master-Key": MASTER_KEY
+        },
+        body: JSON.stringify({ eventos: map })
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+    }
+
+    async function buscarCodigo() {
+      const code = document.getElementById("codeInput").value.trim();
+      document.getElementById("eventCard").classList.add("hidden");
+      setMsg("statusMsg", "", "");
+
+      if (!CODE_RE.test(code)) {
+        setMsg("statusMsg", "Ingresa un código con formato ####-####.", "error");
+        return;
+      }
+
+      if (code === ADMIN_CODE) {
+        document.getElementById("codeInput").value = "";
+        document.getElementById("launcherView").classList.add("hidden");
+        document.getElementById("adminView").classList.remove("hidden");
+        setMsg("adminMsg", "", "");
+        return;
+      }
+
+      setMsg("statusMsg", "Buscando evento...", "");
+      try {
+        const map = await fetchEventos();
+        const ev = map[code];
+        if (!ev) {
+          setMsg("statusMsg", "Código no encontrado o evento finalizado.", "error");
+          return;
+        }
+        const srv = cleanServer(ev.servidor);
+        if (!srv) {
+          setMsg("statusMsg", "Servidor no configurado en este evento.", "error");
+          return;
+        }
+
+        document.getElementById("eventCodeTag
