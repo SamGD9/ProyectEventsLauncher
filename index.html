@@ -280,7 +280,7 @@
         autocomplete="off"
       />
 
-      <button id="searchBtn" class="btn-cyan">VALIDAR Y BUSCAR</button>
+      <button id="searchBtn" type="button" class="btn-cyan">VALIDAR Y BUSCAR</button>
       <div id="statusMsg" class="status"></div>
 
       <div id="eventCard" class="event-card hidden">
@@ -337,17 +337,11 @@
     </div>
   </div>
 
-  <script type="module">
-    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-
-    // Pega aquí tus 2 datos de Supabase (Project Settings -> API)
+  <script>
     const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
     const SUPABASE_ANON_KEY = "TU_ANON_PUBLIC_KEY";
-
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    const CODE_REGEX = /^\d{4}-\d{4}$/;
     const DEVELOPER_CODE = "7268-7268";
+    const CODE_REGEX = /^\d{4}-\d{4}$/;
 
     const launcherView = document.getElementById("launcherView");
     const adminView = document.getElementById("adminView");
@@ -378,18 +372,23 @@
     function formatCodeMask(inputEl) {
       const digits = inputEl.value.replace(/\D/g, "").slice(0, 8);
       if (digits.length > 4) {
-        inputEl.value = `${digits.slice(0, 4)}-${digits.slice(4)}`;
+        inputEl.value = digits.slice(0, 4) + "-" + digits.slice(4);
       } else {
         inputEl.value = digits;
       }
     }
 
-    codeInput.addEventListener("input", () => formatCodeMask(codeInput));
-    adminCode.addEventListener("input", () => formatCodeMask(adminCode));
+    codeInput.addEventListener("input", function () {
+      formatCodeMask(codeInput);
+    });
 
-    function setStatus(el, text, type = "") {
-      el.textContent = text;
-      el.className = `status ${type}`;
+    adminCode.addEventListener("input", function () {
+      formatCodeMask(adminCode);
+    });
+
+    function setStatus(el, text, type) {
+      el.textContent = text || "";
+      el.className = "status" + (type ? " " + type : "");
     }
 
     function hideEventCard() {
@@ -410,7 +409,7 @@
     }
 
     function sanitizeServerName(raw) {
-      return raw
+      return (raw || "")
         .trim()
         .replace(/^https?:\/\/add\.aternos\.org\//i, "")
         .replace(/\.aternos\.me$/i, "")
@@ -421,7 +420,7 @@
       try {
         const parsed = new URL(url.trim());
         return parsed.protocol === "https:" || parsed.protocol === "http:";
-      } catch {
+      } catch (e) {
         return false;
       }
     }
@@ -433,52 +432,59 @@
         imgEl.removeAttribute("src");
         return;
       }
-      imgEl.onload = () => imgEl.classList.remove("hidden");
-      imgEl.onerror = () => {
+      imgEl.onload = function () {
+        imgEl.classList.remove("hidden");
+      };
+      imgEl.onerror = function () {
         imgEl.classList.add("hidden");
         imgEl.removeAttribute("src");
       };
       imgEl.src = url;
     }
 
-    searchBtn.addEventListener("click", async () => {
-      hideEventCard();
+    function isSupabaseConfigured() {
+      return (
+        SUPABASE_URL.indexOf("TU-PROYECTO") === -1 &&
+        SUPABASE_ANON_KEY.indexOf("TU_ANON_PUBLIC_KEY") === -1 &&
+        SUPABASE_URL.indexOf("http") === 0
+      );
+    }
 
-      if (!navigator.onLine) {
-        setStatus(statusMsg, "Necesitas conexión a Internet para usar los códigos.", "error");
-        return;
+    async function sbFetchEvent(code) {
+      const endpoint =
+        SUPABASE_URL.replace(/\/+$/, "") +
+        "/rest/v1/eventos?codigo=eq." +
+        encodeURIComponent(code) +
+        "&select=*";
+
+      const res = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: "Bearer " + SUPABASE_ANON_KEY,
+          Accept: "application/json"
+        }
+      });
+
+      if (!res.ok) {
+        throw new Error("HTTP " + res.status);
       }
+      const rows = await res.json();
+      return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    }
 
-      const code = codeInput.value.trim();
-      if (!CODE_REGEX.test(code)) {
-        setStatus(statusMsg, "Primero ingresa un código válido con formato ####-####.", "error");
-        return;
-      }
+    async function sbUpsertEvent(payload) {
+      const endpoint = SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/eventos?on_conflict=codigo";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: "Bearer " + SUPABASE_ANON_KEY,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal"
+        },
+        body: JSON.stringify(payload)
+      });
 
-      if (code === DEVELOPER_CODE) {
-        codeInput.value = "";
-        setStatus(statusMsg, "", "");
-        launcherView.classList.add("hidden");
-        adminView.classList.remove("hidden");
-        setStatus(adminMsg, "", "");
-        return;
-      }
-
-      searchBtn.disabled = true;
-      setStatus(statusMsg, "Validando código...", "");
-
-      try {
-        const { data, error } = await supabase
-          .from("eventos")
-          .select("*")
-          .eq("codigo", code)
-          .maybeSingle();
-
-        if (error) throw error;
-
-        if (data) {
-          const serverSlug = sanitizeServerName(data.servidor || "");
-          if (!serverSlug) {
-            setStatus(statusMsg, "Este evento no tiene un servidor válido configurado.", "error");
-            searchBtn.disabled = false;
-            return;
+      if (!res.ok) {
+        throw new Error("
